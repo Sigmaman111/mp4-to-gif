@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>MP4 to GIF Converter</title>
+
 <style>
 body {
     font-family: Arial, sans-serif;
@@ -13,13 +14,15 @@ body {
     align-items: center;
     height: 100vh;
 }
+
 .container {
     background: #1e1e1e;
     padding: 30px;
     border-radius: 12px;
     text-align: center;
-    width: 400px;
+    width: 420px;
 }
+
 button {
     padding: 10px 20px;
     border: none;
@@ -28,11 +31,30 @@ button {
     cursor: pointer;
     border-radius: 6px;
 }
+
 input {
     margin-bottom: 15px;
 }
-#output {
-    margin-top: 20px;
+
+.progress-bar {
+    width: 100%;
+    height: 20px;
+    background: #333;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+
+.progress {
+    height: 100%;
+    width: 0%;
+    background: #00ff88;
+    transition: width 0.3s;
+}
+
+#output img {
+    margin-top: 15px;
+    border-radius: 8px;
 }
 </style>
 </head>
@@ -40,17 +62,48 @@ input {
 <body>
 <div class="container">
     <h2>MP4 → GIF Converter</h2>
-    <input type="file" id="videoInput" accept="video/mp4">
-    <br>
+
+    <input type="file" id="videoInput" accept="video/mp4"><br>
     <button onclick="convert()">Convert to GIF (120×120)</button>
-    <p id="status"></p>
+
+    <p id="status">Waiting...</p>
+    <p id="timeLeft"></p>
+
+    <div class="progress-bar">
+        <div class="progress" id="progress"></div>
+    </div>
+
     <div id="output"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/ffmpeg.min.js"></script>
 <script>
 const { createFFmpeg, fetchFile } = FFmpeg;
-const ffmpeg = createFFmpeg({ log: true });
+
+const ffmpeg = createFFmpeg({
+    log: true,
+    progress: ({ ratio }) => {
+        const percent = Math.min(100, Math.round(ratio * 100));
+        progressBar.style.width = percent + "%";
+        status.textContent = "Processing: " + percent + "%";
+
+        if (startTime) {
+            const elapsed = (Date.now() - startTime) / 1000;
+            const estimatedTotal = elapsed / ratio;
+            const remaining = estimatedTotal - elapsed;
+
+            if (remaining > 0 && remaining < 9999) {
+                timeLeft.textContent = "Time remaining: " + remaining.toFixed(1) + " seconds";
+            }
+        }
+    }
+});
+
+const status = document.getElementById("status");
+const progressBar = document.getElementById("progress");
+const timeLeft = document.getElementById("timeLeft");
+
+let startTime = null;
 
 async function convert() {
     const input = document.getElementById("videoInput").files[0];
@@ -59,16 +112,19 @@ async function convert() {
         return;
     }
 
-    const status = document.getElementById("status");
     status.textContent = "Loading FFmpeg...";
+    timeLeft.textContent = "";
+    progressBar.style.width = "0%";
 
     if (!ffmpeg.isLoaded()) {
         await ffmpeg.load();
     }
 
-    status.textContent = "Processing video...";
-
+    status.textContent = "Reading file...";
     ffmpeg.FS("writeFile", "input.mp4", await fetchFile(input));
+
+    startTime = Date.now();
+    status.textContent = "Converting...";
 
     await ffmpeg.run(
         "-i", "input.mp4",
@@ -80,7 +136,8 @@ async function convert() {
     const data = ffmpeg.FS("readFile", "output.gif");
     const gifURL = URL.createObjectURL(new Blob([data.buffer], { type: "image/gif" }));
 
-    status.textContent = "Done!";
+    status.textContent = "Completed!";
+    timeLeft.textContent = "";
 
     document.getElementById("output").innerHTML = `
         <p>Result:</p>
