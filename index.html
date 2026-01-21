@@ -49,7 +49,6 @@ input {
     height: 100%;
     width: 0%;
     background: #00ff88;
-    transition: width 0.3s;
 }
 
 #output img {
@@ -76,45 +75,63 @@ input {
     <div id="output"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/ffmpeg.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
 <script>
 const { createFFmpeg, fetchFile } = FFmpeg;
 
+const progressBar = document.getElementById("progress");
+const status = document.getElementById("status");
+const timeLeft = document.getElementById("timeLeft");
+
+let videoDuration = 0;
+let startTime = 0;
+
 const ffmpeg = createFFmpeg({
     log: true,
-    progress: ({ ratio }) => {
-        const percent = Math.min(100, Math.round(ratio * 100));
-        progressBar.style.width = percent + "%";
-        status.textContent = "Processing: " + percent + "%";
+    logger: ({ message }) => {
+        // Parse duration
+        if (message.includes("Duration:")) {
+            const match = message.match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
+            if (match) {
+                const h = parseInt(match[1]);
+                const m = parseInt(match[2]);
+                const s = parseFloat(match[3]);
+                videoDuration = h * 3600 + m * 60 + s;
+            }
+        }
 
-        if (startTime) {
-            const elapsed = (Date.now() - startTime) / 1000;
-            const estimatedTotal = elapsed / ratio;
-            const remaining = estimatedTotal - elapsed;
+        // Parse current time
+        if (message.includes("time=")) {
+            const match = message.match(/time=(\d+):(\d+):(\d+\.\d+)/);
+            if (match && videoDuration) {
+                const h = parseInt(match[1]);
+                const m = parseInt(match[2]);
+                const s = parseFloat(match[3]);
+                const current = h * 3600 + m * 60 + s;
 
-            if (remaining > 0 && remaining < 9999) {
-                timeLeft.textContent = "Time remaining: " + remaining.toFixed(1) + " seconds";
+                const percent = Math.min(100, (current / videoDuration) * 100);
+                progressBar.style.width = percent + "%";
+                status.textContent = "Processing: " + percent.toFixed(1) + "%";
+
+                const elapsed = (Date.now() - startTime) / 1000;
+                const remaining = (elapsed / (current / videoDuration)) - elapsed;
+
+                if (remaining > 0 && remaining < 9999) {
+                    timeLeft.textContent = "Time remaining: " + remaining.toFixed(1) + " seconds";
+                }
             }
         }
     }
 });
 
-const status = document.getElementById("status");
-const progressBar = document.getElementById("progress");
-const timeLeft = document.getElementById("timeLeft");
-
-let startTime = null;
-
 async function convert() {
     const input = document.getElementById("videoInput").files[0];
-    if (!input) {
-        alert("Please select a video file.");
-        return;
-    }
+    if (!input) return alert("Select a video file.");
 
+    progressBar.style.width = "0%";
     status.textContent = "Loading FFmpeg...";
     timeLeft.textContent = "";
-    progressBar.style.width = "0%";
+    videoDuration = 0;
 
     if (!ffmpeg.isLoaded()) {
         await ffmpeg.load();
