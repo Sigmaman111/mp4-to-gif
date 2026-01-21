@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MP4 to GIF Converter</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #111;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+.container {
+    background: #1e1e1e;
+    padding: 30px;
+    border-radius: 12px;
+    text-align: center;
+    width: 400px;
+}
+button {
+    padding: 10px 20px;
+    border: none;
+    background: #00ff88;
+    font-size: 16px;
+    cursor: pointer;
+    border-radius: 6px;
+}
+input {
+    margin-bottom: 15px;
+}
+#output {
+    margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+    <h2>MP4 → GIF Converter</h2>
+    <input type="file" id="videoInput" accept="video/mp4">
+    <br>
+    <button onclick="convert()">Convert to GIF (120×120)</button>
+    <p id="status"></p>
+    <div id="output"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/ffmpeg.min.js"></script>
+<script>
+const { createFFmpeg, fetchFile } = FFmpeg;
+const ffmpeg = createFFmpeg({ log: true });
+
+async function convert() {
+    const input = document.getElementById("videoInput").files[0];
+    if (!input) {
+        alert("Please select a video file.");
+        return;
+    }
+
+    const status = document.getElementById("status");
+    status.textContent = "Loading FFmpeg...";
+
+    if (!ffmpeg.isLoaded()) {
+        await ffmpeg.load();
+    }
+
+    status.textContent = "Processing video...";
+
+    ffmpeg.FS("writeFile", "input.mp4", await fetchFile(input));
+
+    await ffmpeg.run(
+        "-i", "input.mp4",
+        "-vf", "scale=120:120:force_original_aspect_ratio=decrease",
+        "-r", "15",
+        "output.gif"
+    );
+
+    const data = ffmpeg.FS("readFile", "output.gif");
+    const gifURL = URL.createObjectURL(new Blob([data.buffer], { type: "image/gif" }));
+
+    status.textContent = "Done!";
+
+    document.getElementById("output").innerHTML = `
+        <p>Result:</p>
+        <img src="${gifURL}">
+        <br><br>
+        <a href="${gifURL}" download="converted.gif">
+            <button>Download GIF</button>
+        </a>
+    `;
+}
+</script>
+</body>
+</html>
